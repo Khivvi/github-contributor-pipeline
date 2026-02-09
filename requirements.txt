@@ -1,0 +1,7 @@
+requests
+psycopg2-binary
+python-dotenv
+pandas
+gspread
+google-auth
+sqlalchemy
