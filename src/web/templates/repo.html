@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ repo.full_name }} - RepoPulse</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  </head>
+  <body class="app-bg">
+    <main class="container shell">
+      <header class="topbar">
+        <a class="brand" href="{{ url_for('index') }}">RepoPulse</a>
+        <div class="topbar-actions">
+          {% if github_connection %}
+          <span class="user-pill">GitHub: {{ github_connection.github_login }}</span>
+          <form method="post" action="{{ url_for('github_disconnect') }}">
+            <button type="submit" class="ghost-btn">Disconnect GitHub</button>
+          </form>
+          {% else %}
+          <a class="ghost-link" href="{{ url_for('github_connect') }}">Connect GitHub</a>
+          {% endif %}
+          <span class="user-pill">{{ current_user.username if current_user else "Guest" }}</span>
+          <form method="post" action="{{ url_for('logout') }}">
+            <button type="submit" class="ghost-btn">Log out</button>
+          </form>
+        </div>
+      </header>
+
+      <section class="hero-panel compact">
+        <div class="hero-copy">
+          <p class="eyebrow">Repository Intelligence</p>
+          <h1>{{ repo.full_name }}</h1>
+          <p class="lede">{{ repo.description or "No description available." }}</p>
+          <p>
+            <a href="{{ repo.html_url }}" target="_blank" rel="noreferrer">Open on GitHub</a>
+            |
+            <a href="{{ url_for('index') }}">Analyze another repository</a>
+          </p>
+        </div>
+      </section>
+
+      <section class="stats-grid">
+        <div class="card stat"><h3>Stars</h3><p>{{ repo.stargazers_count or 0 }}</p></div>
+        <div class="card stat"><h3>Forks</h3><p>{{ repo.forks_count or 0 }}</p></div>
+        <div class="card stat"><h3>Open Issues</h3><p>{{ repo.open_issues_count or 0 }}</p></div>
+        <div class="card stat"><h3>Default Branch</h3><p>{{ repo.default_branch or "n/a" }}</p></div>
+      </section>
+
+      <section class="card elevated">
+        <div class="row-head">
+          <h2>Pro Insights</h2>
+          <span class="pill premium">Advanced</span>
+        </div>
+        <div class="stats-grid pro">
+          <div class="card stat">
+            <h3>Engineering Health Score</h3>
+            <p>{{ pro_insights.engineering_health_score }}</p>
+          </div>
+          <div class="card stat">
+            <h3>Review Coverage</h3>
+            <p>{{ pro_insights.review_coverage_pct }}%</p>
+          </div>
+          <div class="card stat">
+            <h3>Median First Review</h3>
+            <p>{{ pro_insights.median_first_review_hours if pro_insights.median_first_review_hours is not none else "n/a" }}h</p>
+          </div>
+          <div class="card stat">
+            <h3>Avg PR Cycle Time</h3>
+            <p>{{ pro_insights.avg_pr_cycle_hours if pro_insights.avg_pr_cycle_hours is not none else "n/a" }}h</p>
+          </div>
+          <div class="card stat">
+            <h3>Top-3 Concentration</h3>
+            <p>{{ pro_insights.top3_concentration_pct }}%</p>
+          </div>
+          <div class="card stat">
+            <h3>Bus Factor Proxy</h3>
+            <p>{{ pro_insights.bus_factor_proxy }}</p>
+          </div>
+        </div>
+        <h3>Risk Flags</h3>
+        <ul class="risk-list">
+          {% for flag in pro_insights.risk_flags %}
+          <li>{{ flag }}</li>
+          {% endfor %}
+          {% if pro_insights.cycle_time_delta_hours is not none %}
+          <li>
+            Cycle-time benchmark (83h): 
+            {% if pro_insights.cycle_time_delta_hours <= 0 %}
+              {{ (pro_insights.cycle_time_delta_hours * -1) | round(1) }}h faster than benchmark
+            {% else %}
+              {{ pro_insights.cycle_time_delta_hours }}h slower than benchmark
+            {% endif %}
+          </li>
+          {% endif %}
+        </ul>
+      </section>
+
+      <section class="card elevated">
+        <h2>Commit Velocity (Last 10 Weeks)</h2>
+        <div class="velocity-wrap">
+          {% if velocity_trend %}
+            {% set max_commits = velocity_trend | map(attribute='commits') | max %}
+            {% for point in velocity_trend %}
+            <div class="velocity-col">
+              <div class="velocity-bar" style="height: {{ (point.commits / (max_commits if max_commits > 0 else 1)) * 140 }}px"></div>
+              <span class="velocity-count">{{ point.commits }}</span>
+              <span class="velocity-week">{{ point.week_start[5:] }}</span>
+            </div>
+            {% endfor %}
+          {% else %}
+            <p>No recent commit velocity data.</p>
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="card elevated">
+        <div class="row-head">
+          <h2>Contributor Leaderboard</h2>
+          <a class="pill premium" href="{{ url_for('download_leaderboard', owner=repo.full_name.split('/')[0], repo=repo.full_name.split('/')[1]) }}">
+            Download Excel
+          </a>
+        </div>
+        {% if leaderboard %}
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Author</th>
+                <th>Score</th>
+                <th>Tier</th>
+                <th>Commits</th>
+                <th>PRs</th>
+                <th>Comments</th>
+                <th>Reviews</th>
+                <th>Percentile</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in leaderboard %}
+              <tr>
+                <td>{{ row.overall_rank }}</td>
+                <td>{{ row.author }}</td>
+                <td>{{ row.score }}</td>
+                <td>{{ row.tier }}</td>
+                <td>{{ row.commits }}</td>
+                <td>{{ row.prs }}</td>
+                <td>{{ row.comments }}</td>
+                <td>{{ row.reviews }}</td>
+                <td>{{ row.percentile }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+        <p>No contributor analytics found for this repository.</p>
+        {% endif %}
+      </section>
+    </main>
+  </body>
+</html>

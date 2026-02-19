@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sign Up - RepoPulse</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  </head>
+  <body class="app-bg">
+    <main class="container shell auth-shell">
+      <section class="card elevated auth-card">
+        <p class="eyebrow">Create Account</p>
+        <h1>Start using RepoPulse</h1>
+        <form method="post" action="{{ url_for('signup_post') }}">
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" required />
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" required />
+          <label for="confirm_password">Confirm Password</label>
+          <input id="confirm_password" name="confirm_password" type="password" required />
+          <button type="submit">Create account</button>
+        </form>
+        {% if error %}
+        <p class="error subtle">{{ error }}</p>
+        {% endif %}
+        <p class="meta">Already have an account? <a href="{{ url_for('login') }}">Log in</a></p>
+      </section>
+    </main>
+  </body>
+</html>

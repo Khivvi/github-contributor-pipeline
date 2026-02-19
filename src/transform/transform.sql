@@ -70,7 +70,7 @@ ranked AS (
     *,
     DENSE_RANK() OVER (ORDER BY score DESC, author ASC) AS overall_rank,
     DENSE_RANK() OVER (PARTITION BY tier ORDER BY score DESC, author ASC) AS tier_rank,
-    ROUND((1 - PERCENT_RANK() OVER (ORDER BY score ASC)) * 100, 2) AS percentile
+    ROUND(((1 - PERCENT_RANK() OVER (ORDER BY score ASC)) * 100)::numeric, 2) AS percentile
   FROM tiered
 )
 SELECT

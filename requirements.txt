@@ -5,3 +5,6 @@ pandas
 gspread
 google-auth
 sqlalchemy
+Flask
+openpyxl
+cryptography

@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RepoPulse - GitHub Intelligence</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  </head>
+  <body class="app-bg">
+    <main class="container shell">
+      <header class="topbar">
+        <a class="brand" href="{{ url_for('index') }}">RepoPulse</a>
+        <div class="topbar-actions">
+          {% if github_connection %}
+          <span class="user-pill">GitHub: {{ github_connection.github_login }}</span>
+          <form method="post" action="{{ url_for('github_disconnect') }}">
+            <button type="submit" class="ghost-btn">Disconnect GitHub</button>
+          </form>
+          {% else %}
+          <a class="ghost-link" href="{{ url_for('github_connect') }}">Connect GitHub</a>
+          {% endif %}
+          <span class="user-pill">{{ current_user.username if current_user else "Guest" }}</span>
+          <form method="post" action="{{ url_for('logout') }}">
+            <button type="submit" class="ghost-btn">Log out</button>
+          </form>
+        </div>
+      </header>
+
+      <section class="hero-panel">
+        <div class="hero-copy">
+          <p class="eyebrow">Repository Analytics Platform</p>
+          <h1>Search any public GitHub repository and get actionable engineering insights.</h1>
+          <p class="lede">
+            Local-first pipeline with parallel ingestion, contributor scoring, and advanced delivery metrics.
+          </p>
+          <p class="meta">Tip: connect GitHub to analyze private repositories you can access.</p>
+        </div>
+        <div class="hero-card">
+          <h2>Analyze Repository</h2>
+          <form method="post" action="{{ url_for('analyze_repo') }}">
+            <label for="repo">GitHub Repository</label>
+            <div class="form-row">
+              <input id="repo" name="repo" type="text" value="{{ default_repo }}" placeholder="owner/repo" required />
+              <button type="submit">Run Analysis</button>
+            </div>
+            <label for="analysis_window">Data Window</label>
+            <select id="analysis_window" name="analysis_window" class="window-select">
+              <option value="7" {% if default_window == "7" %}selected{% endif %}>Last 7 days</option>
+              <option value="30" {% if default_window == "30" %}selected{% endif %}>Last 30 days</option>
+              <option value="90" {% if default_window == "90" %}selected{% endif %}>Last 90 days</option>
+              <option value="all" {% if default_window == "all" %}selected{% endif %}>All-time (slowest)</option>
+            </select>
+          </form>
+          {% if error %}
+          <p class="error subtle">{{ error }}</p>
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="card elevated">
+        <div class="row-head">
+          <h2>Recent Local Repositories</h2>
+          <span class="pill">Local Database</span>
+        </div>
+        {% if recent_repos %}
+        <ul class="repo-grid">
+          {% for repo in recent_repos %}
+          <li class="repo-tile">
+            <a class="repo-title" href="{{ url_for('repo_view', owner=repo.full_name.split('/')[0], repo=repo.full_name.split('/')[1]) }}">
+              {{ repo.full_name }}
+            </a>
+            <p class="repo-desc">{{ repo.description or "No description" }}</p>
+            <p class="meta">
+              Stars {{ repo.stargazers_count or 0 }} | Forks {{ repo.forks_count or 0 }} | Window {{ repo.analysis_window }}
+            </p>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p>No local ingestions yet.</p>
+        {% endif %}
+      </section>
+
+      <section class="card elevated">
+        <div class="row-head">
+          <h2>Enterprise-Style Analytics Included</h2>
+          <span class="pill premium">Pro Surface</span>
+        </div>
+        <div class="chip-grid">
+          <span class="chip">Engineering Health Score</span>
+          <span class="chip">Review Coverage and SLA</span>
+          <span class="chip">PR Cycle-Time Benchmarking</span>
+          <span class="chip">Contributor Concentration Risk</span>
+          <span class="chip">Velocity Trend Monitoring</span>
+          <span class="chip">Risk Flag Detection</span>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Analyzing {{ repo_name }} - RepoPulse</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  </head>
+  <body class="app-bg">
+    <main class="container shell">
+      <header class="topbar">
+        <a class="brand" href="{{ url_for('index') }}">RepoPulse</a>
+        <div class="topbar-actions">
+          {% if github_connection %}
+          <span class="user-pill">GitHub: {{ github_connection.github_login }}</span>
+          {% endif %}
+          <a class="ghost-link" href="{{ url_for('index') }}">Back to Dashboard</a>
+        </div>
+      </header>
+
+      <section class="card elevated progress-card">
+        <p class="eyebrow">Ingestion Running</p>
+        <h1>{{ repo_name }}</h1>
+        <p class="meta">Window: {{ analysis_window }}{% if analysis_window != "all" %} days{% endif %}</p>
+        <p id="progress-message">Starting analysis...</p>
+        <div class="progress-wrap" aria-label="analysis progress">
+          <div id="progress-bar" class="progress-bar" style="width: 1%"></div>
+        </div>
+        <div class="progress-meta">
+          <span id="progress-percent">1%</span>
+          <span id="progress-eta">Calculating ETA...</span>
+        </div>
+        <p id="progress-error" class="error subtle hidden"></p>
+      </section>
+    </main>
+
+    <script>
+      const jobId = "{{ job_id }}";
+      const percentEl = document.getElementById("progress-percent");
+      const messageEl = document.getElementById("progress-message");
+      const etaEl = document.getElementById("progress-eta");
+      const barEl = document.getElementById("progress-bar");
+      const errorEl = document.getElementById("progress-error");
+
+      function fmtEta(sec) {
+        if (sec === null || sec === undefined) return "Calculating ETA...";
+        if (sec <= 0) return "About to finish";
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        if (m <= 0) return `ETA ${s}s`;
+        return `ETA ${m}m ${s}s`;
+      }
+
+      async function poll() {
+        const resp = await fetch(`/api/jobs/${jobId}`);
+        if (!resp.ok) {
+          errorEl.classList.remove("hidden");
+          errorEl.textContent = "Unable to fetch live job status.";
+          return;
+        }
+        const data = await resp.json();
+        const pct = Math.max(1, Number(data.percent || 1));
+        percentEl.textContent = `${pct}%`;
+        messageEl.textContent = data.message || "Working...";
+        etaEl.textContent = fmtEta(data.eta_seconds);
+        barEl.style.width = `${pct}%`;
+
+        if (data.status === "completed") {
+          window.location.href = data.redirect_url;
+          return;
+        }
+        if (data.status === "failed") {
+          errorEl.classList.remove("hidden");
+          errorEl.textContent = data.error || "Analysis failed.";
+          etaEl.textContent = "Stopped";
+          return;
+        }
+        setTimeout(poll, 1300);
+      }
+      poll();
+    </script>
+  </body>
+</html>
