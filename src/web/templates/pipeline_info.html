@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pipeline Info - {{ brand_name }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  </head>
+  <body class="app-bg">
+    <main class="container shell">
+      <header class="topbar">
+        <a class="brand" href="{{ url_for('index') }}">{{ brand_name }}</a>
+        <div class="topbar-actions">
+          <a class="ghost-link" href="{{ url_for('index') }}">Back</a>
+        </div>
+      </header>
+
+      <section class="card elevated">
+        <p class="eyebrow">Pipeline Documentation</p>
+        <h1>{{ pipeline_info.name }}</h1>
+        <p class="lede">{{ pipeline_info.summary }}</p>
+      </section>
+
+      <section class="card elevated">
+        <h2>Steps Used</h2>
+        <ol class="plain-list">
+          {% for step in pipeline_info.steps %}
+          <li>{{ step }}</li>
+          {% endfor %}
+        </ol>
+      </section>
+
+      <section class="card elevated">
+        <h2>GitHub API Sources</h2>
+        <ul class="plain-list">
+          {% for src in pipeline_info.sources %}
+          <li><code>{{ src }}</code></li>
+          {% endfor %}
+        </ul>
+      </section>
+
+      <section class="card elevated">
+        <h2>Scoring Formula</h2>
+        <p><code>{{ pipeline_info.scoring_formula }}</code></p>
+      </section>
+    </main>
+  </body>
+</html>

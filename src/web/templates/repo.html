@@ -3,23 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{{ repo.full_name }} - RepoPulse</title>
+    <title>{{ repo.full_name }} - {{ brand_name }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
   </head>
   <body class="app-bg">
     <main class="container shell">
       <header class="topbar">
-        <a class="brand" href="{{ url_for('index') }}">RepoPulse</a>
+        <a class="brand" href="{{ url_for('index') }}">{{ brand_name }}</a>
         <div class="topbar-actions">
-          {% if github_connection %}
-          <span class="user-pill">GitHub: {{ github_connection.github_login }}</span>
-          <form method="post" action="{{ url_for('github_disconnect') }}">
-            <button type="submit" class="ghost-btn">Disconnect GitHub</button>
-          </form>
-          {% else %}
-          <a class="ghost-link" href="{{ url_for('github_connect') }}">Connect GitHub</a>
-          {% endif %}
+          <a class="info-btn" href="{{ url_for('pipeline_info') }}" title="Pipeline Info">i</a>
           <span class="user-pill">{{ current_user.username if current_user else "Guest" }}</span>
+          <form method="post" action="{{ url_for('delete_local_repo', owner=repo.full_name.split('/')[0], repo=repo.full_name.split('/')[1]) }}">
+            <button type="submit" class="danger-btn">Delete Local</button>
+          </form>
           <form method="post" action="{{ url_for('logout') }}">
             <button type="submit" class="ghost-btn">Log out</button>
           </form>

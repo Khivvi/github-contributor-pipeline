@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Login - RepoPulse</title>
+    <title>Login - {{ brand_name }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
   </head>
   <body class="app-bg">
     <main class="container shell auth-shell">
       <section class="card elevated auth-card">
         <p class="eyebrow">Welcome Back</p>
-        <h1>Log in to RepoPulse</h1>
+        <h1>Log in to {{ brand_name }}</h1>
         <form method="post" action="{{ url_for('login_post') }}">
           <input type="hidden" name="next_url" value="{{ next_url or '' }}" />
           <label for="username">Username</label>

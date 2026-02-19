@@ -6,32 +6,18 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-import psycopg2
 import requests
 from dotenv import load_dotenv
 from psycopg2.extras import Json, execute_values
+try:
+    from src.common.db import db_conn
+except ModuleNotFoundError:
+    from common.db import db_conn
 
 load_dotenv()
 
 BASE_URL = "https://api.github.com"
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-
-
-def env_required(name: str) -> str:
-    value = os.getenv(name)
-    if not value:
-        raise RuntimeError(f"Missing required env var: {name}")
-    return value
-
-
-def db_conn():
-    return psycopg2.connect(
-        host=env_required("DB_HOST"),
-        port=int(os.getenv("DB_PORT", "5432")),
-        dbname=env_required("DB_NAME"),
-        user=env_required("DB_USER"),
-        password=env_required("DB_PASSWORD"),
-    )
 
 
 def gh_headers(github_token: Optional[str] = None) -> Dict[str, str]:

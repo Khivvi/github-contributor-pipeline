@@ -1,28 +1,13 @@
-import os
-import psycopg2
 from dotenv import load_dotenv
 
 from ingestion.ingest_github import run_ingestion
 from export.export_to_sheets import run_export
+try:
+    from src.common.db import db_conn
+except ModuleNotFoundError:
+    from common.db import db_conn
 
 load_dotenv()
-
-
-def env_required(name: str) -> str:
-    v = os.getenv(name)
-    if not v:
-        raise RuntimeError(f"Missing required env var: {name}")
-    return v
-
-
-def db_conn():
-    return psycopg2.connect(
-        host=env_required("DB_HOST"),
-        port=int(os.getenv("DB_PORT", "5432")),
-        dbname=env_required("DB_NAME"),
-        user=env_required("DB_USER"),
-        password=env_required("DB_PASSWORD"),
-    )
 
 
 def run_sql_file(path: str):

@@ -1,30 +1,15 @@
 import os
 import pandas as pd
-import psycopg2
 from dotenv import load_dotenv
 
 import gspread
 from google.oauth2.service_account import Credentials
+try:
+    from src.common.db import db_conn, env_required
+except ModuleNotFoundError:
+    from common.db import db_conn, env_required
 
 load_dotenv()
-
-
-def env_required(name: str) -> str:
-    v = os.getenv(name)
-    if not v:
-        raise RuntimeError(f"Missing required env var: {name}")
-    return v
-
-
-def db_conn():
-    return psycopg2.connect(
-        host=env_required("DB_HOST"),
-        port=int(os.getenv("DB_PORT", "5432")),
-        dbname=env_required("DB_NAME"),
-        user=env_required("DB_USER"),
-        password=env_required("DB_PASSWORD"),
-    )
-
 
 def read_analytics_df() -> pd.DataFrame:
     sql = """

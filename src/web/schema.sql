@@ -103,10 +103,3 @@ CREATE INDEX IF NOT EXISTS idx_user_analysis_runs_user_created
 
 CREATE INDEX IF NOT EXISTS idx_user_analysis_runs_user_repo
   ON user_analysis_runs (user_id, repo_id);
-
-CREATE TABLE IF NOT EXISTS user_github_connections (
-  user_id BIGINT PRIMARY KEY REFERENCES web_users(id) ON DELETE CASCADE,
-  github_login TEXT NOT NULL,
-  token_encrypted TEXT NOT NULL,
-  connected_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);

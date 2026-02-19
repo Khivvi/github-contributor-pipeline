@@ -3,28 +3,30 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>RepoPulse - GitHub Intelligence</title>
+    <title>{{ brand_name }} - GitHub Intelligence</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
   </head>
   <body class="app-bg">
     <main class="container shell">
       <header class="topbar">
-        <a class="brand" href="{{ url_for('index') }}">RepoPulse</a>
+        <a class="brand" href="{{ url_for('index') }}">{{ brand_name }}</a>
         <div class="topbar-actions">
-          {% if github_connection %}
-          <span class="user-pill">GitHub: {{ github_connection.github_login }}</span>
-          <form method="post" action="{{ url_for('github_disconnect') }}">
-            <button type="submit" class="ghost-btn">Disconnect GitHub</button>
-          </form>
-          {% else %}
-          <a class="ghost-link" href="{{ url_for('github_connect') }}">Connect GitHub</a>
-          {% endif %}
+          <a class="info-btn" href="{{ url_for('pipeline_info') }}" title="Pipeline Info">i</a>
           <span class="user-pill">{{ current_user.username if current_user else "Guest" }}</span>
           <form method="post" action="{{ url_for('logout') }}">
             <button type="submit" class="ghost-btn">Log out</button>
           </form>
         </div>
       </header>
+      {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+      <section class="flash-wrap">
+        {% for category, message in messages %}
+        <p class="flash flash-{{ category }}">{{ message }}</p>
+        {% endfor %}
+      </section>
+      {% endif %}
+      {% endwith %}
 
       <section class="hero-panel">
         <div class="hero-copy">
@@ -33,7 +35,6 @@
           <p class="lede">
             Local-first pipeline with parallel ingestion, contributor scoring, and advanced delivery metrics.
           </p>
-          <p class="meta">Tip: connect GitHub to analyze private repositories you can access.</p>
         </div>
         <div class="hero-card">
           <h2>Analyze Repository</h2>
@@ -66,12 +67,17 @@
         <ul class="repo-grid">
           {% for repo in recent_repos %}
           <li class="repo-tile">
-            <a class="repo-title" href="{{ url_for('repo_view', owner=repo.full_name.split('/')[0], repo=repo.full_name.split('/')[1]) }}">
-              {{ repo.full_name }}
-            </a>
+            <div class="repo-head">
+              <a class="repo-title" href="{{ url_for('repo_view', owner=repo.full_name.split('/')[0], repo=repo.full_name.split('/')[1]) }}">
+                {{ repo.full_name }}
+              </a>
+              <form method="post" action="{{ url_for('delete_local_repo', owner=repo.full_name.split('/')[0], repo=repo.full_name.split('/')[1]) }}">
+                <button type="submit" class="danger-btn">Delete Local</button>
+              </form>
+            </div>
             <p class="repo-desc">{{ repo.description or "No description" }}</p>
             <p class="meta">
-              Stars {{ repo.stargazers_count or 0 }} | Forks {{ repo.forks_count or 0 }} | Window {{ repo.analysis_window }}
+              Stars {{ repo.stargazers_count or 0 }} | Forks {{ repo.forks_count or 0 }} | Window {{ repo.analysis_window }} | Runs {{ repo.run_count }}
             </p>
           </li>
           {% endfor %}

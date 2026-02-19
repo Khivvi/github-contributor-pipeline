@@ -1,33 +1,18 @@
-import os
 import time
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 import requests
-import psycopg2
 from psycopg2.extras import execute_values, Json
 from dotenv import load_dotenv
+try:
+    from src.common.db import db_conn, env_required
+except ModuleNotFoundError:
+    from common.db import db_conn, env_required
 
 load_dotenv()
 
 BASE_URL = "https://api.github.com"
-
-
-def env_required(name: str) -> str:
-    v = os.getenv(name)
-    if not v:
-        raise RuntimeError(f"Missing required env var: {name}")
-    return v
-
-
-def db_conn():
-    return psycopg2.connect(
-        host=env_required("DB_HOST"),
-        port=int(os.getenv("DB_PORT", "5432")),
-        dbname=env_required("DB_NAME"),
-        user=env_required("DB_USER"),
-        password=env_required("DB_PASSWORD"),
-    )
 
 
 def gh_headers() -> Dict[str, str]:

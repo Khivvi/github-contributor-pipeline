@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Sign Up - RepoPulse</title>
+    <title>Sign Up - {{ brand_name }}</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
   </head>
   <body class="app-bg">
     <main class="container shell auth-shell">
       <section class="card elevated auth-card">
         <p class="eyebrow">Create Account</p>
-        <h1>Start using RepoPulse</h1>
+        <h1>Start using {{ brand_name }}</h1>
         <form method="post" action="{{ url_for('signup_post') }}">
           <label for="username">Username</label>
           <input id="username" name="username" type="text" required />

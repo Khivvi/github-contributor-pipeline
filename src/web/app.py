@@ -9,12 +9,11 @@ from io import BytesIO
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
-import requests
-from cryptography.fernet import Fernet
 from dotenv import load_dotenv
 from flask import (
     Flask,
     Response,
+    flash,
     jsonify,
     redirect,
     render_template,
@@ -25,9 +24,16 @@ from flask import (
 )
 from werkzeug.security import check_password_hash, generate_password_hash
 
+try:
+    from src.common.db import db_conn
+except ModuleNotFoundError:
+    from common.db import db_conn
+
+try:
+    from src.web.constants import BRAND_NAME, PIPELINE_INFO, WINDOW_MAP
+except ModuleNotFoundError:
+    from web.constants import BRAND_NAME, PIPELINE_INFO, WINDOW_MAP
 from src.web.pipeline import (
-    BASE_URL,
-    db_conn,
     ensure_schema,
     get_contributor_leaderboard,
     get_pro_insights,
@@ -45,7 +51,6 @@ ensure_schema()
 
 jobs: Dict[str, Dict[str, Any]] = {}
 jobs_lock = threading.Lock()
-WINDOW_MAP = {"7": 7, "30": 30, "90": 90, "all": None}
 
 
 def _utc_now() -> str:
@@ -67,21 +72,6 @@ def _current_user_id() -> Optional[int]:
     if user_id is None:
         return None
     return int(user_id)
-
-
-def _token_cipher() -> Fernet:
-    key = os.getenv("GITHUB_TOKEN_ENCRYPTION_KEY", "").strip()
-    if not key:
-        raise RuntimeError("Missing GITHUB_TOKEN_ENCRYPTION_KEY in environment.")
-    return Fernet(key.encode("utf-8"))
-
-
-def _encrypt_token(raw_token: str) -> str:
-    return _token_cipher().encrypt(raw_token.encode("utf-8")).decode("utf-8")
-
-
-def _decrypt_token(token_encrypted: str) -> str:
-    return _token_cipher().decrypt(token_encrypted.encode("utf-8")).decode("utf-8")
 
 
 def _get_user_by_id(user_id: int) -> Optional[Dict[str, Any]]:
@@ -158,75 +148,74 @@ def _list_user_analyses(user_id: int, limit: int = 15) -> List[Dict[str, Any]]:
         with conn.cursor() as cur:
             cur.execute(
                 """
+                WITH latest_per_repo AS (
+                  SELECT
+                    repo_id,
+                    MAX(created_at) AS latest_created_at,
+                    COUNT(*)::int AS run_count
+                  FROM user_analysis_runs
+                  WHERE user_id = %s
+                  GROUP BY repo_id
+                )
                 SELECT
+                  r.id AS repo_id,
                   r.full_name,
                   r.description,
                   r.stargazers_count,
                   r.forks_count,
                   ar.analysis_window,
-                  ar.created_at
-                FROM user_analysis_runs ar
+                  ar.created_at,
+                  l.run_count
+                FROM latest_per_repo l
+                JOIN user_analysis_runs ar
+                  ON ar.user_id = %s
+                 AND ar.repo_id = l.repo_id
+                 AND ar.created_at = l.latest_created_at
                 JOIN repositories r ON r.id = ar.repo_id
-                WHERE ar.user_id = %s
                 ORDER BY ar.created_at DESC
                 LIMIT %s;
                 """,
-                (user_id, limit),
+                (user_id, user_id, limit),
             )
             rows = cur.fetchall()
     return [
         {
-            "full_name": r[0],
-            "description": r[1],
-            "stargazers_count": r[2],
-            "forks_count": r[3],
-            "analysis_window": r[4],
-            "created_at": r[5],
+            "repo_id": int(r[0]),
+            "full_name": r[1],
+            "description": r[2],
+            "stargazers_count": r[3],
+            "forks_count": r[4],
+            "analysis_window": r[5],
+            "created_at": r[6],
+            "run_count": r[7],
         }
         for r in rows
     ]
 
 
-def _get_github_connection(user_id: int) -> Optional[Dict[str, Any]]:
+def _delete_local_repo_for_user(user_id: int, repo_id: int) -> bool:
     with db_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                """
-                SELECT github_login, token_encrypted, connected_at
-                FROM user_github_connections
-                WHERE user_id = %s;
-                """,
-                (user_id,),
+                "SELECT 1 FROM user_analysis_runs WHERE user_id = %s AND repo_id = %s LIMIT 1;",
+                (user_id, repo_id),
             )
-            row = cur.fetchone()
-    if not row:
-        return None
-    return {"github_login": row[0], "token_encrypted": row[1], "connected_at": row[2]}
+            if cur.fetchone() is None:
+                return False
 
-
-def _upsert_github_connection(user_id: int, github_login: str, access_token: str) -> None:
-    token_encrypted = _encrypt_token(access_token)
-    with db_conn() as conn:
-        with conn.cursor() as cur:
             cur.execute(
-                """
-                INSERT INTO user_github_connections (user_id, github_login, token_encrypted)
-                VALUES (%s, %s, %s)
-                ON CONFLICT (user_id) DO UPDATE SET
-                  github_login = EXCLUDED.github_login,
-                  token_encrypted = EXCLUDED.token_encrypted,
-                  connected_at = NOW();
-                """,
-                (user_id, github_login, token_encrypted),
+                "DELETE FROM user_analysis_runs WHERE user_id = %s AND repo_id = %s;",
+                (user_id, repo_id),
             )
+            cur.execute(
+                "SELECT COUNT(*) FROM user_analysis_runs WHERE repo_id = %s;",
+                (repo_id,),
+            )
+            remaining_refs = int(cur.fetchone()[0])
+            if remaining_refs == 0:
+                cur.execute("DELETE FROM repositories WHERE id = %s;", (repo_id,))
         conn.commit()
-
-
-def _delete_github_connection(user_id: int) -> None:
-    with db_conn() as conn:
-        with conn.cursor() as cur:
-            cur.execute("DELETE FROM user_github_connections WHERE user_id = %s;", (user_id,))
-        conn.commit()
+    return True
 
 
 def login_required(fn):
@@ -242,19 +231,16 @@ def login_required(fn):
 @app.context_processor
 def inject_user_context():
     user = None
-    github_connection = None
     user_id = _current_user_id()
     if user_id is not None:
         user = _get_user_by_id(user_id)
-        github_connection = _get_github_connection(user_id)
-    return {"current_user": user, "github_connection": github_connection}
+    return {"current_user": user, "brand_name": BRAND_NAME}
 
 
 def _start_analysis_job(
     user_id: int,
     repo_input: str,
     analysis_window: str = "30",
-    github_token: Optional[str] = None,
 ) -> str:
     owner, repo = parse_repo_input(repo_input)
     normalized = f"{owner}/{repo}"
@@ -295,7 +281,6 @@ def _start_analysis_job(
             result = ingest_repository(
                 repo_input=normalized,
                 window_days=window_days,
-                github_token=github_token,
                 progress_callback=progress_update,
             )
             _record_user_analysis(
@@ -386,136 +371,10 @@ def logout():
     return redirect(url_for("login"))
 
 
-@app.get("/connect/github")
+@app.get("/pipeline-info")
 @login_required
-def github_connect():
-    client_id = os.getenv("GITHUB_OAUTH_CLIENT_ID", "").strip()
-    if not client_id:
-        return render_template("login.html", error="Missing GITHUB_OAUTH_CLIENT_ID.", next_url="")
-    state = uuid.uuid4().hex
-    session["github_oauth_state"] = state
-    callback_url = os.getenv("GITHUB_OAUTH_REDIRECT_URI", "").strip() or url_for("github_callback", _external=True)
-    authorize_url = (
-        "https://github.com/login/oauth/authorize"
-        f"?client_id={client_id}"
-        f"&redirect_uri={callback_url}"
-        "&scope=repo%20read:user"
-        f"&state={state}"
-    )
-    return redirect(authorize_url)
-
-
-@app.get("/auth/github/callback")
-@login_required
-def github_callback():
-    user_id = _current_user_id()
-    assert user_id is not None
-
-    expected_state = session.get("github_oauth_state")
-    state = request.args.get("state", "")
-    code = request.args.get("code", "")
-    if not expected_state or state != expected_state:
-        return render_template(
-            "index.html",
-            default_repo="",
-            recent_repos=_list_user_analyses(user_id=user_id, limit=20),
-            default_window="30",
-            error="Invalid OAuth state. Please reconnect GitHub.",
-        )
-    session.pop("github_oauth_state", None)
-
-    client_id = os.getenv("GITHUB_OAUTH_CLIENT_ID", "").strip()
-    client_secret = os.getenv("GITHUB_OAUTH_CLIENT_SECRET", "").strip()
-    callback_url = os.getenv("GITHUB_OAUTH_REDIRECT_URI", "").strip() or url_for("github_callback", _external=True)
-    if not client_id or not client_secret:
-        return render_template(
-            "index.html",
-            default_repo="",
-            recent_repos=_list_user_analyses(user_id=user_id, limit=20),
-            default_window="30",
-            error="Missing GitHub OAuth client configuration.",
-        )
-
-    token_resp = requests.post(
-        "https://github.com/login/oauth/access_token",
-        headers={"Accept": "application/json"},
-        data={
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "code": code,
-            "redirect_uri": callback_url,
-            "state": state,
-        },
-        timeout=30,
-    )
-    if token_resp.status_code >= 400:
-        return render_template(
-            "index.html",
-            default_repo="",
-            recent_repos=_list_user_analyses(user_id=user_id, limit=20),
-            default_window="30",
-            error=f"GitHub token exchange failed: {token_resp.text[:200]}",
-        )
-    token_payload = token_resp.json()
-    access_token = token_payload.get("access_token")
-    if not access_token:
-        return render_template(
-            "index.html",
-            default_repo="",
-            recent_repos=_list_user_analyses(user_id=user_id, limit=20),
-            default_window="30",
-            error="GitHub token was not returned.",
-        )
-
-    user_resp = requests.get(
-        f"{BASE_URL}/user",
-        headers={
-            "Authorization": f"Bearer {access_token}",
-            "Accept": "application/vnd.github+json",
-            "User-Agent": "github-contributor-website/1.0",
-        },
-        timeout=30,
-    )
-    if user_resp.status_code >= 400:
-        return render_template(
-            "index.html",
-            default_repo="",
-            recent_repos=_list_user_analyses(user_id=user_id, limit=20),
-            default_window="30",
-            error=f"GitHub user lookup failed: {user_resp.text[:200]}",
-        )
-    gh_user = user_resp.json()
-    gh_login = gh_user.get("login")
-    if not gh_login:
-        return render_template(
-            "index.html",
-            default_repo="",
-            recent_repos=_list_user_analyses(user_id=user_id, limit=20),
-            default_window="30",
-            error="Could not resolve GitHub username from OAuth response.",
-        )
-
-    try:
-        _upsert_github_connection(user_id=user_id, github_login=gh_login, access_token=access_token)
-    except Exception as exc:
-        return render_template(
-            "index.html",
-            default_repo="",
-            recent_repos=_list_user_analyses(user_id=user_id, limit=20),
-            default_window="30",
-            error=str(exc),
-        )
-
-    return redirect(url_for("index"))
-
-
-@app.post("/disconnect/github")
-@login_required
-def github_disconnect():
-    user_id = _current_user_id()
-    assert user_id is not None
-    _delete_github_connection(user_id)
-    return redirect(url_for("index"))
+def pipeline_info():
+    return render_template("pipeline_info.html", pipeline_info=PIPELINE_INFO)
 
 
 @app.get("/")
@@ -539,13 +398,6 @@ def index():
 def analyze_repo():
     user_id = _current_user_id()
     assert user_id is not None
-    github_connection = _get_github_connection(user_id)
-    github_token = None
-    if github_connection:
-        try:
-            github_token = _decrypt_token(github_connection["token_encrypted"])
-        except Exception:
-            github_token = None
 
     repo_input = request.form.get("repo", "").strip()
     analysis_window = request.form.get("analysis_window", "30").strip()
@@ -563,7 +415,6 @@ def analyze_repo():
             user_id=user_id,
             repo_input=repo_input,
             analysis_window=analysis_window,
-            github_token=github_token,
         )
     except Exception as exc:
         return render_template(
@@ -575,6 +426,24 @@ def analyze_repo():
         )
 
     return redirect(url_for("analyze_progress", job_id=job_id))
+
+
+@app.post("/repo/<owner>/<repo>/delete-local")
+@login_required
+def delete_local_repo(owner: str, repo: str):
+    user_id = _current_user_id()
+    assert user_id is not None
+    full_name = f"{owner}/{repo}"
+    repo_row = get_repo_by_full_name(full_name)
+    if not repo_row:
+        flash("Repository not found in local storage.", "error")
+        return redirect(url_for("index"))
+    ok = _delete_local_repo_for_user(user_id=user_id, repo_id=int(repo_row["id"]))
+    if not ok:
+        flash("You do not have local records for this repository.", "error")
+    else:
+        flash(f"Deleted local data for {full_name}.", "success")
+    return redirect(url_for("index"))
 
 
 @app.get("/analyze/<job_id>")
